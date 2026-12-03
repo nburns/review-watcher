@@ -59,6 +59,7 @@ config = { shell = "[ -e config.toml ] || cp config.example.toml config.toml", h
 setup = { sequence = ["brew", "config"], help = "First-time setup, then edit config.toml" }
 install-agent = { cmd = "review-watcher install-agent", help = "Write and load the LaunchAgent" }
 uninstall-agent = { cmd = "review-watcher uninstall-agent", help = "Unload and remove the LaunchAgent" }
+review = { cmd = "review-watcher review", help = "Review one PR now: poe review <pr-url> [--force]" }
 kick = { shell = "launchctl kickstart -k \"gui/$(id -u)/com.nburns.review-watcher\"", help = "Run one launchd cycle now" }
 lint = "ruff check"
 format-check = "ruff format --check"

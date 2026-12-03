@@ -52,6 +52,7 @@ Tasks live in `[tool.poe.tasks]` in `pyproject.toml`; `uv run poe` lists them.
 | `setup` | `brew bundle`, then create `config.toml` from the example if missing |
 | `install-agent` / `uninstall-agent` | Manage the LaunchAgent |
 | `kick` | Run one launchd cycle now |
+| `review <pr-url> [--force]` | Review one PR now; for `--dry-run` call `review-watcher` directly |
 | `check` | Lint, format check, type check, and tests |
 | `lint`, `format-check`, `types`, `test` | Each check on its own |
 
