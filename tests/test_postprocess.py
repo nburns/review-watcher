@@ -204,3 +204,21 @@ def test_policy_raises_suggestion_and_names_only_the_deciding_reason() -> None:
         "a blocker or major finding is present)" in review.body
     )
     assert "a minor finding is present" not in review.body
+
+
+def test_summary_is_repeated_as_a_comment_on_the_first_changed_line() -> None:
+    review = _run(empty_draft(summary="Adds a cache.", findings=[_finding(line=2)]))
+
+    comment = review.summary_comment
+    assert comment is not None
+    assert (comment.path, comment.line, comment.side) == ("src/app.py", 1, Side.RIGHT)
+    assert comment.body.startswith(BOT_PREFIX)
+    assert "### Summary\n\nAdds a cache." in comment.body
+    assert MARKER_PREFIX not in comment.body
+    assert MARKER_PREFIX in review.body
+
+
+def test_no_summary_comment_when_no_file_has_a_commentable_line() -> None:
+    review = _run(empty_draft(), diff=DiffMap(files={}))
+
+    assert review.summary_comment is None

@@ -222,6 +222,7 @@ class FinalReview(BaseModel):
     floor_reasons: list[str]
     suggestion: Suggestion
     body: str
+    summary_comment: InlineComment | None
     inline_comments: list[InlineComment]
     guidance_changes: list[GuidanceChange]
 

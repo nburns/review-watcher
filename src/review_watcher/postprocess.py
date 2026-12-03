@@ -121,14 +121,36 @@ def finalize(
         floor_reasons=reasons,
         suggestion=suggestion,
         body=body,
+        summary_comment=_summary_comment(body, diff),
         inline_comments=inline_comments,
         guidance_changes=list(ctx.guidance_changes.changes),
     )
 
 
+def _summary_comment(body: str, diff: DiffMap) -> InlineComment | None:
+    # Submitting a pending review in the GitHub UI replaces its body, so the body is repeated here.
+    marker_at = body.rfind(MARKER_PREFIX)
+    if marker_at == -1:
+        raise RuntimeError("review body is missing its marker")
+    for file_diff in diff.files.values():
+        positions = [position for hunk in file_diff.hunks for position in hunk.positions]
+        if not positions:
+            continue
+        right = [position for position in positions if position.side == Side.RIGHT]
+        anchor = right[0] if right else positions[0]
+        return InlineComment(
+            path=file_diff.path,
+            line=anchor.line,
+            side=anchor.side,
+            start_line=None,
+            body=body[:marker_at].rstrip(),
+        )
+    return None
+
+
 def fold_inline_into_body(review: FinalReview) -> FinalReview:
     if not review.inline_comments:
-        return review
+        return review.model_copy(update={"summary_comment": None})
     lines = ["", "### Inline comments that could not be attached", ""]
     for comment in review.inline_comments:
         location = f"{comment.path}:{comment.line} ({comment.side.value})"
@@ -142,7 +164,9 @@ def fold_inline_into_body(review: FinalReview) -> FinalReview:
         raise RuntimeError("review body is missing its marker")
     head = review.body[:marker_at].rstrip()
     new_body = f"{head}\n{folded_section}\n{review.body[marker_at:]}"
-    return review.model_copy(update={"body": new_body, "inline_comments": []})
+    return review.model_copy(
+        update={"body": new_body, "summary_comment": None, "inline_comments": []}
+    )
 
 
 def _place(finding: Finding, diff: DiffMap) -> _Placement:

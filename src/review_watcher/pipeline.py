@@ -462,7 +462,9 @@ class Pipeline:
         try:
             posted = await self._github.create_pending_review(pr, final)
         except CommandFailed as exc:
-            if "HTTP 422" not in exc.stderr or not final.inline_comments:
+            if "HTTP 422" not in exc.stderr or (
+                final.summary_comment is None and not final.inline_comments
+            ):
                 raise
             logger.warning(
                 "review_422_fallback pr=%s inline=%d", pr.slug, len(final.inline_comments)

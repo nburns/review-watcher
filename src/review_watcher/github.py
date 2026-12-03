@@ -267,7 +267,8 @@ class GhCliGitHub:
 
     async def create_pending_review(self, pr: PullRequestRef, review: FinalReview) -> PostedReview:
         comments: list[dict[str, Any]] = []
-        for comment in review.inline_comments:
+        summary = [] if review.summary_comment is None else [review.summary_comment]
+        for comment in [*summary, *review.inline_comments]:
             entry: dict[str, Any] = {
                 "path": comment.path,
                 "line": comment.line,
