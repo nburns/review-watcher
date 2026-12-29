@@ -3,6 +3,7 @@ from pathlib import Path
 from review_watcher.diffmap import DiffMap, parse_diff
 from review_watcher.models import (
     Category,
+    CiChecks,
     Confidence,
     FinalReview,
     Finding,
@@ -62,6 +63,7 @@ def _ctx(max_inline: int = 10, changed: tuple[str, ...] = ("src/app.py",)) -> Re
         stack=None,
         repo_instructions=[],
         operational_context=[],
+        ci=CiChecks(checks=[], error=None),
         related=None,
         lenses=[],
     )

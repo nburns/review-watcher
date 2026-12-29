@@ -12,6 +12,8 @@ Every review also runs a built-in operational pass (lens `sre`) as a second `cla
 
 High and medium confidence findings must quote one verbatim line from the file they rely on. The quote is checked against git objects (PR head or base, or the related checkout's commit). A finding whose quote is missing or not found is moved to "Questions for the author" instead of being posted as a finding.
 
+The reviewer also gets the PR description (capped at 20 KB) and the CI check runs and commit statuses at the PR head, such as Atlantis plan results, as delimited untrusted data. A failed CI fetch does not block the review; the prompt marks CI unavailable. The rubric limits questions for the author to at most three, and only ones whose answer decides whether something is a defect and that the code, related repos, logs, CI, or description cannot answer. Questions about testing, staging, rollout order, follow-ups, or whether a version or grouping was intended are not asked.
+
 Repo guidance is loaded in priority order until `max_total_bytes` is spent: guidance files changed by the PR and instruction files and root guidance first, then review skills (the `SKILL.md` of `.claude/skills/*review*`). Other skills reach the prompt only as an index of path, name, and description from their `SKILL.md` frontmatter; the reviewer reads one with Read when it applies. Each review logs prompt bytes per section (`review_prompt` in the log).
 
 The LLM is used only for the review step. Discovery, diffing, guidance collection, risk policy, posting, and state are plain deterministic Python.

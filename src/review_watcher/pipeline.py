@@ -10,7 +10,7 @@ from review_watcher.auth import AuthGate
 from review_watcher.config import Config
 from review_watcher.context import ContextFetcher
 from review_watcher.diffmap import parse_diff
-from review_watcher.github import GitHubClient
+from review_watcher.github import GitHubClient, GitHubError
 from review_watcher.grounding import ground_findings
 from review_watcher.guidance import collect_guidance
 from review_watcher.guidance_changes import collect_guidance_changes
@@ -19,6 +19,7 @@ from review_watcher.lenses import has_runtime_change, load_lens_pass
 from review_watcher.logging_setup import log_step
 from review_watcher.merge import LensDraft, merge_drafts
 from review_watcher.models import (
+    CiChecks,
     FinalReview,
     LensPass,
     LensState,
@@ -322,6 +323,8 @@ class Pipeline:
         diff = parse_diff(diff_text)
         with log_step(logger, pr.slug, "context"):
             operational = await self._context.fetch(pr, config.context_for(pr.full_name), diff_text)
+        with log_step(logger, pr.slug, "ci"):
+            ci = await self._ci_checks(pr)
         with log_step(logger, pr.slug, "related"):
             related = await self._related.collect(pr)
         async with self._repos.worktree(pr) as worktree:
@@ -355,6 +358,7 @@ class Pipeline:
                 stack=stack,
                 repo_instructions=config.instructions_for(pr.full_name),
                 operational_context=operational,
+                ci=ci,
                 related=related,
                 lenses=[load_lens_pass(name) for name in lens_names],
             )
@@ -399,6 +403,15 @@ class Pipeline:
             return _LensResult(status=status, draft=None)
         status = LensStatus(name=lens.name, state=LensState.RAN, detail=None)
         return _LensResult(status=status, draft=draft)
+
+    async def _ci_checks(self, pr: PullRequestRef) -> CiChecks:
+        try:
+            checks = await self._github.list_ci_checks(pr)
+        except (CommandFailed, CommandTimeout, GitHubError) as exc:
+            # CI results only inform the review; the prompt marks them unavailable.
+            logger.exception("ci_checks_failed pr=%s", pr.slug)
+            return CiChecks(checks=[], error=str(exc).splitlines()[0][:200])
+        return CiChecks(checks=checks, error=None)
 
     async def _stack_context(self, pr: PullRequestRef) -> StackContext | None:
         ancestors = await self._stack_ancestors(pr)

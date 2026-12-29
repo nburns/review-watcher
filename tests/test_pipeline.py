@@ -8,8 +8,9 @@ import pytest
 from review_watcher import rubric
 from review_watcher.auth import AuthChecker
 from review_watcher.config import Config
+from review_watcher.github import GitHubError
 from review_watcher.launcher import CommandLauncher
-from review_watcher.models import ReviewSummary
+from review_watcher.models import CiCheck, ReviewSummary
 from review_watcher.pipeline import ERROR_TITLE, Action, Pipeline
 from review_watcher.state import ReviewStatus, StateStore
 from tests.fakes import (
@@ -315,6 +316,33 @@ async def test_repo_instructions_reach_the_review_prompt(tmp_path: Path) -> None
     )
     assert "- Check the migrations." in prompt
     assert "- Check the migrations." in lens_prompt
+
+
+async def test_ci_results_and_description_reach_the_review_prompt(tmp_path: Path) -> None:
+    world = _world(tmp_path)
+    world.github.prs = [make_pr(1, world.head, world.base, body="Deploy after #41 lands.")]
+    world.github.ci_checks = [
+        CiCheck(name="unit-tests", state="failure", detail="3 tests failed"),
+        CiCheck(name="atlantis/plan", state="success", detail=None),
+    ]
+
+    await world.pipeline(make_config()).run()
+
+    prompt = rubric.build_user_prompt(world.reviewer.contexts[0], nonce="n")
+    assert "Deploy after #41 lands." in prompt
+    assert "- unit-tests: failure (3 tests failed)" in prompt
+    assert "- atlantis/plan: success" in prompt
+
+
+async def test_ci_failure_does_not_block_the_review(tmp_path: Path) -> None:
+    world = _world(tmp_path)
+    world.github.ci_error = GitHubError("gh api returned non-JSON output")
+
+    await world.pipeline(make_config()).run()
+
+    assert len(world.github.created) == 1
+    prompt = rubric.build_user_prompt(world.reviewer.contexts[0], nonce="n")
+    assert "CI results are unavailable, not checked: gh api returned non-JSON output" in prompt
 
 
 async def test_reviews_wait_for_auth_and_resume_with_context_once_it_passes(

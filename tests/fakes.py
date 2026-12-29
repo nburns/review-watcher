@@ -8,6 +8,7 @@ from pathlib import Path
 from review_watcher.config import Config, ContextSource
 from review_watcher.github import PullRequestWithState, RepositoryInfo
 from review_watcher.models import (
+    CiCheck,
     ContextResult,
     FeedbackItem,
     FinalReview,
@@ -38,6 +39,8 @@ class FakeGitHub:
         self.linked: dict[str, PullRequestWithState] = {}
         self.linked_diffs: dict[str, str] = {}
         self.repositories: dict[str, RepositoryInfo] = {}
+        self.ci_checks: list[CiCheck] = []
+        self.ci_error: Exception | None = None
 
     async def search_review_requests(
         self, login: str, repos: Sequence[str], include_team_requests: bool
@@ -68,6 +71,11 @@ class FakeGitHub:
 
     async def get_diff(self, pr: PullRequestRef) -> str:
         return self.linked_diffs.get(pr.slug.lower(), self.diff_text)
+
+    async def list_ci_checks(self, pr: PullRequestRef) -> list[CiCheck]:
+        if self.ci_error is not None:
+            raise self.ci_error
+        return list(self.ci_checks)
 
     async def list_reviews(self, pr: PullRequestRef) -> list[ReviewSummary]:
         return list(self.reviews.get(pr.number, []))
