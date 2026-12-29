@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from review_watcher.models import (
+    CiChecks,
     GuidanceChange,
     GuidanceChanges,
     ReviewContext,
@@ -32,6 +33,7 @@ def _ctx(*, with_changes: bool) -> ReviewContext:
         stack=None,
         repo_instructions=[],
         operational_context=[],
+        ci=CiChecks(checks=[], error=None),
         related=None,
         lenses=[],
     )

@@ -12,6 +12,8 @@ Every review also runs a built-in operational pass (lens `sre`) as a second `cla
 
 High and medium confidence findings must quote one verbatim line from the file they rely on. The quote is checked against git objects (PR head or base, or the related checkout's commit). A finding whose quote is missing or not found is moved to "Questions for the author" instead of being posted as a finding.
 
+The reviewer also gets the PR description (capped at 20 KB) and the CI check runs and commit statuses at the PR head, such as Atlantis plan results, as delimited untrusted data. A failed CI fetch does not block the review; the prompt marks CI unavailable. The rubric limits questions for the author to at most three, and only ones whose answer decides whether something is a defect and that the code, related repos, logs, CI, or description cannot answer. Questions about testing, staging, rollout order, follow-ups, or whether a version or grouping was intended are not asked.
+
 Repo guidance is loaded in priority order until `max_total_bytes` is spent: guidance files changed by the PR and instruction files and root guidance first, then review skills (the `SKILL.md` of `.claude/skills/*review*`). Other skills reach the prompt only as an index of path, name, and description from their `SKILL.md` frontmatter; the reviewer reads one with Read when it applies. Each review logs prompt bytes per section (`review_prompt` in the log).
 
 The LLM is used only for the review step. Discovery, diffing, guidance collection, risk policy, posting, and state are plain deterministic Python.
@@ -52,6 +54,7 @@ Tasks live in `[tool.poe.tasks]` in `pyproject.toml`; `uv run poe` lists them.
 | `setup` | `brew bundle`, then create `config.toml` from the example if missing |
 | `install-agent` / `uninstall-agent` | Manage the LaunchAgent |
 | `kick` | Run one launchd cycle now |
+| `review <pr-url> [--force]` | Review one PR now; for `--dry-run` call `review-watcher` directly |
 | `check` | Lint, format check, type check, and tests |
 | `lint`, `format-check`, `types`, `test` | Each check on its own |
 
@@ -64,7 +67,7 @@ CI (`.github/workflows/ci.yml`) runs `poe check` on macOS for pushes to `main` a
 - A PR that changes review or agent configuration (`guidance_watch` globs) gets a visible banner, a minimum risk floor (`medium` for review guidance, `high` for settings, hooks, and MCP config), and a `CONFIG CHANGED` notification title.
 - Git runs with `core.hooksPath=/dev/null`, `protocol.file.allow=never`, `submodule.recurse=false`, and `GIT_LFS_SKIP_SMUDGE=1`. Submodules are never fetched.
 - Related repos are read-only directories added with `--add-dir`; the tool set stays `Read,Grep,Glob`. Only repos in the same `[[related]]` group are checked out. PR references in the body to any other repo are logged and ignored, so a PR author cannot make the watcher clone arbitrary repos. Related guides and linked PR diffs are injected as delimited data, read from git objects.
-- Reviews are posted as PENDING. You submit them yourself on GitHub. The body opens with a summary and a suggested action (approve, comment, or request changes), which is advice only. Policy raises it: a blocker or major finding means request changes; a minor finding or a truncated diff means at least comment. The notification title shows the risk and the suggested action.
+- Reviews are posted as PENDING. You submit them yourself on GitHub. The body opens with a summary and a suggested action (approve, comment, or request changes), which is advice only. Submitting a pending review in the GitHub UI replaces its body with whatever you type, so the same content is also posted as a comment on the first changed line of the first file, where it survives submission. Policy raises it: a blocker or major finding means request changes; a minor finding or a truncated diff means at least comment. The notification title shows the risk and the suggested action.
 - Operational context (logs, database schema) is fetched by plain Python in `context.py` before the review and injected as delimited, untrusted data. The LLM gets no new tools. Database access is schema and approximate row counts only, through fixed queries in a read-only session; table names come from the database itself. Credentials go through environment variables (`MYSQL_PWD`), never argv, the prompt, or logs. Log text is grouped and redacted (emails, bearer tokens, JWTs, AWS keys, long hex and base64) on a best-effort basis, and the rubric forbids quoting log lines or data values.
 
 ## Approval for listed authors

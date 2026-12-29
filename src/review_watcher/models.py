@@ -222,6 +222,7 @@ class FinalReview(BaseModel):
     floor_reasons: list[str]
     suggestion: Suggestion
     body: str
+    summary_comment: InlineComment | None
     inline_comments: list[InlineComment]
     guidance_changes: list[GuidanceChange]
 
@@ -291,6 +292,21 @@ class ContextResult(BaseModel):
     kind: str
     text: str
     truncated: bool
+    error: str | None
+
+
+class CiCheck(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    state: str
+    detail: str | None
+
+
+class CiChecks(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    checks: list[CiCheck]
     error: str | None
 
 
@@ -390,5 +406,6 @@ class ReviewContext(BaseModel):
     stack: StackContext | None
     repo_instructions: list[str]
     operational_context: list[ContextResult]
+    ci: CiChecks
     related: RelatedContext | None
     lenses: list[LensPass]

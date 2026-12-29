@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Protocol, cast
 
 from review_watcher.models import (
+    CiCheck,
     FeedbackItem,
     FeedbackKind,
     FinalReview,
@@ -18,6 +19,7 @@ from review_watcher.proc import CommandFailed, CommandTimeout, base_env, run_com
 
 GH_TIMEOUT_S = 60.0
 RETRY_DELAYS_S: tuple[float, ...] = (2.0, 10.0)
+CHECK_DETAIL_LIMIT = 200
 
 logger = logging.getLogger(__name__)
 SEARCH_PAGE_SIZE = 100
@@ -85,6 +87,8 @@ class GitHubClient(Protocol):
     ) -> list[PullRequestRef]: ...
 
     async def get_diff(self, pr: PullRequestRef) -> str: ...
+
+    async def list_ci_checks(self, pr: PullRequestRef) -> list[CiCheck]: ...
 
     async def list_reviews(self, pr: PullRequestRef) -> list[ReviewSummary]: ...
 
@@ -253,6 +257,23 @@ class GhCliGitHub:
         )
         return raw.decode("utf-8", errors="replace")
 
+    async def list_ci_checks(self, pr: PullRequestRef) -> list[CiCheck]:
+        base = f"repos/{pr.owner}/{pr.repo}/commits/{pr.head_sha}"
+        run_pages = await self._api_json([f"{base}/check-runs", "--paginate", "--slurp"])
+        # Commit statuses carry what check runs do not, such as Atlantis plan results.
+        status_pages = await self._api_json([f"{base}/status", "--paginate", "--slurp"])
+        checks = [_check_from_run(run) for page in run_pages for run in page["check_runs"]]
+        checks.extend(
+            CiCheck(
+                name=status["context"],
+                state=status["state"],
+                detail=_short(status["description"]),
+            )
+            for page in status_pages
+            for status in page["statuses"]
+        )
+        return checks
+
     async def list_reviews(self, pr: PullRequestRef) -> list[ReviewSummary]:
         items = await self._api_pages([f"repos/{pr.owner}/{pr.repo}/pulls/{pr.number}/reviews"])
         return [
@@ -267,7 +288,8 @@ class GhCliGitHub:
 
     async def create_pending_review(self, pr: PullRequestRef, review: FinalReview) -> PostedReview:
         comments: list[dict[str, Any]] = []
-        for comment in review.inline_comments:
+        summary = [] if review.summary_comment is None else [review.summary_comment]
+        for comment in [*summary, *review.inline_comments]:
             entry: dict[str, Any] = {
                 "path": comment.path,
                 "line": comment.line,
@@ -313,6 +335,18 @@ def _raise_on_graphql_errors(data: Any, repo: str) -> None:
         raise GitHubError(f"GraphQL errors for {repo}: {errors}")
     if "data" not in payload:
         raise GitHubError(f"GraphQL response for {repo} has no data key")
+
+
+def _check_from_run(run: dict[str, Any]) -> CiCheck:
+    state = run["conclusion"] if run["status"] == "completed" else run["status"]
+    return CiCheck(name=run["name"], state=state, detail=_short(run["output"]["title"]))
+
+
+def _short(text: str | None) -> str | None:
+    if text is None:
+        return None
+    flat = " ".join(text.split())
+    return flat[:CHECK_DETAIL_LIMIT] if flat else None
 
 
 def _login(user: dict[str, Any] | None) -> str:
